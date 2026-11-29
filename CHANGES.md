@@ -62,7 +62,7 @@ From the same menu, type `1` and press Enter. If `PAIRING_NUMBER` (or `OWNER_NUM
 `.env`, you'll be asked to type your WhatsApp number (digits only). A pairing code is then printed — no QR
 code is shown in this path. Or set `AUTH_METHOD=pairing-code` (or `AUTH_METHOD=pairing`) plus
 `PAIRING_NUMBER=<your number>` in `.env` to skip the menu and always use phone pairing — this is what
-you should do on Render.
+you should do on render.
 
 ## How to configure Render
 
