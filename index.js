@@ -43,6 +43,7 @@ const { getMode } = require('./lib/mode');
 const { handleAntibot } = require('./lib/antibot');
 const { handleParticipantsUpdate } = require('./lib/greetings');
 const chatLog = require('./lib/chatLog');
+const viewOnceCache = require('./lib/viewOnceCache');
 
 const SESSIONS_PATH = path.resolve(config.paths.sessions);
 
@@ -216,6 +217,12 @@ async function connectOnce(authChoice) {
       if (msg.message?.ephemeralMessage) {
         msg.message = msg.message.ephemeralMessage.message;
       }
+
+      // Grab view-once media right away - WhatsApp now revokes it from
+      // its servers almost as soon as it's opened, often before a reply
+      // asking .view to save it even arrives. See lib/viewOnceCache.js.
+      viewOnceCache.capture(msg).catch((err) => logger.error({ err: err?.message }, 'view-once pre-cache crashed'));
+
       // Remember recent text in memory (for .summarize).
       try { chatLog.record(msg); } catch {}
 

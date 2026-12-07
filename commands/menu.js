@@ -28,11 +28,11 @@ const OWNER_TITLE = 'OWNER';
 
 const ORDER = [
   'menu', 'ping', 'help', 'owner', 'weather', 'mode',
-  'ai', 'imagine', 'aimode', 'translate', 'summarize',
+  'ai', 'imagine', 'aimode', 'translate', 'summarize', 'pytest',
   'profile', 'groupinfo', 'warns', 'encrypt', 'decrypt',
-  'snakegame', 'aimgame',
+  'snakegame', 'aimgame', 'iq',
   'groupimg', 'tagall', 'hidetag', 'kick', 'warn', 'resetwarn', 'mute', 'unmute', 'antilink', 'antibot', 'welcome', 'goodbye', 'link', 'revoke', 'promote', 'demote',
-  'view', 'setmessage', 'broadcast', 'stats', 'block', 'unblock',
+  'view', 'weird', 'setmessage', 'broadcast', 'stats', 'block', 'unblock',
 ];
 
 function byOrder(a, b) {

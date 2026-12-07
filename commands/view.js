@@ -1,8 +1,7 @@
 // commands/view.js
 //
 // Reply to a view-once message with ".view" (or ".v" / "!view" / "!v")
-// and the bot downloads the media and re-sends it as a normal message
-// in the same chat.
+// and the bot sends the media back as a normal message in the same chat.
 //
 // Owner-only on purpose: view-once exists to protect the sender's
 // privacy, and this command defeats it. Restricting it to the bot's
@@ -10,13 +9,14 @@
 // view-once media.
 //
 // How it works:
-//   1. A reply carries the original message in
-//      msg.message.extendedTextMessage.contextInfo.quotedMessage.
-//   2. normalizeMessageContent() strips the viewOnce wrappers
-//      (viewOnceMessage / V2 / V2Extension) so we see the plain
-//      image/video/audio message inside.
-//   3. downloadMediaMessage() downloads + decrypts it into a Buffer.
-//   4. We send the Buffer back as an ordinary (not view-once) message.
+//   1. lib/viewOnceCache.js grabs and decrypts view-once media the
+//      INSTANT it arrives (see index.js), because WhatsApp now revokes
+//      it from its servers almost as soon as it's opened - sometimes
+//      before a reply reaches the bot. We check that cache first.
+//   2. If nothing was cached (e.g. the bot was offline when it arrived),
+//      fall back to the old path: unwrap the quoted message's viewOnce
+//      wrapper and download it live. This still works as long as
+//      WhatsApp hasn't revoked it yet, but is no longer the main path.
 
 const {
   downloadMediaMessage,
@@ -27,6 +27,24 @@ const {
 const MEDIA_TYPES = ['imageMessage', 'videoMessage', 'audioMessage'];
 
 const ui = require('../lib/ui');
+const viewOnceCache = require('../lib/viewOnceCache');
+
+async function sendMedia(send, type, buffer, caption, mimetype, ptt) {
+  if (type === 'imageMessage') {
+    return send({
+      image: buffer,
+      caption: ui.box('👁️ VIEW ONCE', ['🖼️ Image saved']) + (caption ? `\n${caption}` : ''),
+    });
+  }
+  if (type === 'videoMessage') {
+    return send({ video: buffer, caption, mimetype: mimetype || 'video/mp4' });
+  }
+  return send({
+    audio: buffer,
+    mimetype: mimetype || 'audio/ogg; codecs=opus',
+    ptt: Boolean(ptt),
+  });
+}
 
 module.exports = {
   name: 'view',
@@ -44,7 +62,13 @@ module.exports = {
       return send({ text: ui.usage('view', '', 'Reply to a view-once message') });
     }
 
-    // Unwrap view-once / ephemeral wrappers to get the real media message.
+    // Fast path: already grabbed when the message first arrived.
+    const cached = viewOnceCache.take(contextInfo.stanzaId);
+    if (cached) {
+      return sendMedia(send, cached.type, cached.buffer, cached.caption, cached.mimetype, cached.ptt);
+    }
+
+    // Fallback: unwrap view-once / ephemeral wrappers and try a live download.
     const content = normalizeMessageContent(quoted);
     const type = content && getContentType(content);
     if (!type || !MEDIA_TYPES.includes(type)) {
@@ -72,22 +96,14 @@ module.exports = {
 
       if (!buffer?.length) throw new Error('Downloaded media was empty');
 
-      const caption = media.caption || undefined;
-      if (type === 'imageMessage') {
-        await send({ image: buffer, caption: ui.box('👁️ VIEW ONCE', ['🖼️ Image saved']) + (caption ? `\n${caption}` : '') });
-      } else if (type === 'videoMessage') {
-        await send({ video: buffer, caption, mimetype: media.mimetype || 'video/mp4' });
-      } else {
-        await send({
-          audio: buffer,
-          mimetype: media.mimetype || 'audio/ogg; codecs=opus',
-          ptt: Boolean(media.ptt),
-        });
-      }
+      await sendMedia(send, type, buffer, media.caption, media.mimetype, media.ptt);
     } catch (err) {
       ctx.logger.error({ err: err.message }, 'view command failed to download media');
       await send({
-        text: ui.error('Couldn\'t download that media.\nIt may have expired or already been opened on the original device.'),
+        text: ui.error(
+          "Couldn't download that media - WhatsApp has likely already revoked it.\n" +
+          'From now on .view will catch new view-once media automatically the moment it arrives, even before you reply.'
+        ),
       });
     }
   },
